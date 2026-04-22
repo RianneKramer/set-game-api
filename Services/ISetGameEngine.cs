@@ -4,7 +4,7 @@ namespace SetGameApi.Services;
 
 public interface ISetGameEngine
 {
-    List<GameCard> CreateDeck();
-    bool IsSet(IReadOnlyList<GameCard> cards);
-    List<List<GameCard>> FindSets(IReadOnlyList<GameCard> cards);
+    List<Card> CreateDeck();
+    bool IsSet(IReadOnlyList<Card> cards);
+    List<List<Card>> FindSets(IReadOnlyList<Card> cards);
 }

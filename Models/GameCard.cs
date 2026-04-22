@@ -1,9 +1,11 @@
-namespace SetGameApi.Models;
+﻿namespace SetGameApi.Models;
 
 public class GameCard
 {
-    public required string Shape { get; init; }
-    public required string Color { get; init; }
-    public required int Number { get; init; }
-    public required string Shade { get; init; }
+    public int Id { get; set; }
+    public int GameId { get; set; }
+    public Game Game { get; set; }
+    public int CardId { get; set; } // 0-80
+    
+    public CardLocation Location { get; set; }
 }

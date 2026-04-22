@@ -18,8 +18,8 @@ namespace SetGameApi.Controllers
             return Ok(new { token });
         }
 
-        [HttpGet]
         [Authorize]
+        [HttpGet]
         public IActionResult GetValues()
         {
             return new JsonResult("HelloWorld");

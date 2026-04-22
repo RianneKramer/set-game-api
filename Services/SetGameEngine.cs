@@ -9,21 +9,21 @@ public class SetGameEngine : ISetGameEngine
     private static readonly int[] Numbers = [1, 2, 3];
     private static readonly string[] Shades = ["Solid", "Striped", "Open"];
 
-    public List<GameCard> CreateDeck()
+    public List<Card> CreateDeck()
     {
-        var deck = new List<GameCard>(81);
+        var deck = new List<Card>(81);
         deck.AddRange(
             from shape in Shapes
             from color in Colors
             from number in Numbers
             from shade in Shades
-            select new GameCard { Shape = shape, Color = color, Number = number, Shade = shade }
+            select new Card { Shape = shape, Color = color, Number = number, Shade = shade }
         );
 
         return deck;
     }
 
-    public bool IsSet(IReadOnlyList<GameCard> cards)
+    public bool IsSet(IReadOnlyList<Card> cards)
     {
         if (cards.Count != 3)
         {
@@ -36,9 +36,9 @@ public class SetGameEngine : ISetGameEngine
             && IsAllSameOrAllDifferent(cards[0].Shade, cards[1].Shade, cards[2].Shade);
     }
 
-    public List<List<GameCard>> FindSets(IReadOnlyList<GameCard> cards)
+    public List<List<Card>> FindSets(IReadOnlyList<Card> cards)
     {
-        var sets = new List<List<GameCard>>();
+        var sets = new List<List<Card>>();
 
         for (var i = 0; i < cards.Count - 2; i++)
         {
@@ -46,7 +46,7 @@ public class SetGameEngine : ISetGameEngine
             {
                 for (var k = j + 1; k < cards.Count; k++)
                 {
-                    var candidate = new List<GameCard> { cards[i], cards[j], cards[k] };
+                    var candidate = new List<Card> { cards[i], cards[j], cards[k] };
                     if (IsSet(candidate))
                     {
                         sets.Add(candidate);

@@ -19,9 +19,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = "http://localhost:5002",
-            ValidAudience = "http://localhost:5002",
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("The-Super-Secret-Key-That-Needs-To-Be-Longer"))
+            ValidIssuer = "SetGameApi",
+            ValidAudience = "SetGameClient",
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("a-string-secret-at-least-256-bits-long"))
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnAuthenticationFailed = context =>
+            {
+                Console.WriteLine("JWT ERROR: " + context.Exception.Message);
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -31,12 +39,26 @@ builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
-builder.Services.AddDbContext<SetGameDbContext>(options => 
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DbConnection")));
+builder.Services.AddDbContext<SetGameDbContext>(options =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DbConnection"),
+    o => o.UseNodaTime()));
 
-builder.Services.AddScoped<ISetGameEngine, SetGameEngine>();
+builder.Services.AddScoped<IGamesService, GamesService>();
 
 builder.Services.AddScoped<ILoginService, LoginService>();
+builder.Services.AddScoped<IProfileService, ProfileService>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowLocalhost", policy =>
+    {
+        policy.WithOrigins("http://localhost:4200")
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials();
+        
+    });
+});
 
 var app = builder.Build();
 
@@ -46,6 +68,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
+
+app.UseCors("AllowLocalhost");
 
 app.UseAuthentication();
 app.UseAuthorization();
