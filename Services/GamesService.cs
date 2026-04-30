@@ -1,202 +1,230 @@
-﻿using Microsoft.EntityFrameworkCore;
-using NodaTime;
-using SetGameApi.Data;
+﻿using NodaTime;
 using SetGameApi.Dtos;
+using SetGameApi.Interfaces;
 using SetGameApi.Models;
 
 namespace SetGameApi.Services;
 
-public class GamesService(SetGameDbContext context) : IGamesService
+public class GamesService( 
+    IGamesRepository repository, 
+    IGamesMapper mapper,
+    IDeckGenerator generator,
+    ISetFinder setFinder
+    ) : IGamesService
 {
     public async Task<int> CreateGameAsync(int userId)
     {
-        var deck = Enumerable.Range(0, 81)
-            .OrderBy(x => Guid.NewGuid())
-            .ToList();
+        var deck = generator.GenerateDeck();
 
         var game = new Game
         {
             UserId = userId,
-            Cards = new List<GameCard>(),
+            Cards = BuildDeck(deck),
             StartedAt = SystemClock.Instance.GetCurrentInstant(),
             IsFinished = false
         };
-
-        foreach (var card in deck.Take(12))
-        {
-            game.Cards.Add(new GameCard
-            {
-                CardId = card,
-                Location = CardLocation.Table
-            });
-        }
-
-        foreach (var card in deck.Skip(12))
-        {
-            game.Cards.Add(new GameCard
-            {
-                CardId = card,
-                Location = CardLocation.Deck
-            });
-        }
         
-        context.Games.Add(game);
-        await context.SaveChangesAsync();
+        await repository.AddAsync(game);
+        await repository.SaveChangesAsync();
         
         return game.Id;
     }
 
     public async Task<GameDto?> GetGameAsync(int gameId, int userId)
     {
-        var game = await  context.Games
-            .Include(g => g.Cards)
-            .FirstOrDefaultAsync(g => g.Id == gameId && g.UserId == userId);
-        
-        if (game == null) return null;
+        var game = await repository.GetByIdWithDetailsAsync(gameId);
+        if (game == null) 
+            throw new KeyNotFoundException("Game not found!");
+        if (game.UserId != userId)
+            throw new UnauthorizedAccessException();
 
-        var dto = new GameDto
-        {
-            Id = game.Id,
-            StartedAt = game.StartedAt.ToDateTimeUtc(),
-            IsFinished = game.IsFinished,
-            Cards = game.Cards.Select(c => new GameCardDto
-            {
-                CardId = c.CardId,
-                Location = c.Location.ToString()
-            }).ToList()
-        };
-        return dto;
+        return mapper.ToDto(game);
     }
 
     public async Task<List<GameDto>> GetUserGamesAsync(int userId)
-        => await  context.Games
-            .Select(g => new GameDto
-            {
-                Id = g.Id,
-                StartedAt = g.StartedAt.ToDateTimeUtc(),
-                IsFinished = g.IsFinished,
-                Cards = g.Cards.Select(c => new GameCardDto
-                {
-                    CardId = c.CardId,
-                    Location = c.Location.ToString()
-                }).ToList()
-            }).ToListAsync();
+    {
+        var games = await repository.GetByUserIdAsync(userId);
+        if  (games == null)
+            throw new KeyNotFoundException("Game not found!");
+        Console.WriteLine(games.Count);
+        
+        return mapper.ToDtoList(games);
+    }
     
 
-    public async Task<bool> SelectCardsAsync(int gameId, List<int> cardIds)
+    public async Task SelectCardsAsync(int gameId, List<int> cardIds)
     {
-        var game = await context.Games
-            .Include(g => g.Cards)
-            .Include(g => g.FoundSets)
-            .FirstOrDefaultAsync(g => g.Id == gameId);
+        var game = await repository.GetByIdWithDetailsAsync(gameId);
         
-        if (game == null || cardIds.Count != 3)
-            return false;
-
-        if (!IsValidSet(cardIds))
-            return false;
+        if (game == null) 
+            throw new KeyNotFoundException("Game not found!");
+        if (cardIds.Count != 3)
+            throw new ArgumentException("Exactly 3 cards must be selected!");
+        if (!setFinder.IsValidSet(cardIds))
+            throw new ArgumentException("Selected cards are not a valid set!");
         
-        game.FoundSets.Add(new FoundSet
-        {
-            Card1Id =  cardIds[0],
-            Card2Id = cardIds[1],
-            Card3Id = cardIds[2],
-        });
-
-        var cardsToRemove = game.Cards
-            .Where(c => cardIds.Contains(c.CardId))
-            .ToList();
+        ValidateCardsExistOnTable(game, cardIds);
+        AddFoundSet(game, cardIds);
+        MoveCardsToFoundSet(game, cardIds);
+        UpdateGameState(game);
         
-        context.GameCards.RemoveRange(cardsToRemove);
-        
-        await context.SaveChangesAsync();
-        return true;
+        await repository.SaveChangesAsync();
     }
 
-    public async Task<List<int>?> GetHintAsync(int gameId)
+    public async Task<HintDto> GetHintAsync(int gameId)
     {
-        var game = await context.Games
-            .Include(g => g.Cards)
-            .FirstOrDefaultAsync(g => g.Id == gameId);
-
-        var tableCards = game!.Cards
+        var game = await repository.GetByIdWithDetailsAsync(gameId);
+        if (game == null) 
+            throw new KeyNotFoundException("Game not found!");
+        
+        var tableCards = game.Cards
             .Where(c => c.Location == CardLocation.Table)
+            .ToList();
+        if (tableCards.Count < 3)
+            throw new InvalidOperationException("Table cards are not available!");
+        
+        var cardIds = tableCards
             .Select(c => c.CardId)
             .ToList();
-
-        var set = FindSet(tableCards);
-
-        return set?.Take(2).ToList();
+        
+        var foundSet = setFinder.FindSet(cardIds);
+        if (foundSet == null)
+            throw new InvalidOperationException("No valid set found");
+        
+        var foundCards = tableCards
+            .Where(c => foundSet.Contains(c.CardId))
+            .Take(2) // hint = 2 cards
+            .ToList();
+        
+        return mapper.ToHintDto(foundCards);
     }
 
-    public async Task<bool> EndGameAsync(int gameId, int userId)
+    public async Task EndGameAsync(int gameId, int userId)
     {
-        var game = await context.Games
-            .FirstOrDefaultAsync(g => g.Id == gameId && g.UserId == userId);
-        
-        if (game == null) return false;
-        if (game.IsFinished) return false;
+        var game = await repository.GetByIdAsync(gameId);
+        if (game == null) 
+            throw new KeyNotFoundException("Game not found!");
+        if (game.UserId != userId)
+            throw new UnauthorizedAccessException();
+        if (game.IsFinished) 
+            throw new InvalidOperationException("Game is already finished!");
         
         game.IsFinished = true;
         
-        await context.SaveChangesAsync();
-        return true;
+        await repository.SaveChangesAsync();
     }
 
     public async Task<bool> DeleteGameAsync(int gameId, int userId)
     {
-        var game = await context.Games
-            .Include(g => g.Cards)
-            .Include(g => g.FoundSets)
-            .FirstOrDefaultAsync(g => g.Id == gameId && g.UserId == userId);
+        var game = await repository.GetByIdWithDetailsAsync(gameId);
+        if (game == null) 
+            throw new Exception("Game not found!");
+        if (!game.IsFinished) 
+            throw new  Exception("Game is not finished!");
         
-        if (game == null) return false;
-        if (!game.IsFinished) return false;
-        
-        context.Games.Remove(game);
-        await context.SaveChangesAsync();
+        repository.Remove(game);
+        await repository.SaveChangesAsync();
         
         return true;
     }
 
     public async Task<GameCardDto?> DrawCardAsync(int gameId, int userId)
     {
-        var game = await context.Games
-            .Include(g => g.Cards)
-            .FirstOrDefaultAsync(g => g.Id == gameId && g.UserId == userId);
-        if (game == null) return null;
+        var game = await repository.GetByIdWithDetailsAsync(gameId);
+        if (game == null) 
+            throw new Exception("Game not found!");
+        if (game.UserId != userId)
+            throw new UnauthorizedAccessException();
+        if (game.IsFinished) 
+            throw new Exception("Game is finished!");
         
         // Get random card from Deck and place on Table
-        var cards = game.Cards
+        var cardsInDeck = game.Cards
             .Where(c => c.Location == CardLocation.Deck)
             .ToList();
         
-        if (cards.Count == 0) return null;
+        if (cardsInDeck.Count == 0) 
+            throw new Exception("No cards in deck!");
         
-        var random = new Random();
-        var card = cards[random.Next(cards.Count)];
+        var card = cardsInDeck[_random.Next(cardsInDeck.Count)];
         
         card.Location = CardLocation.Table;
 
-        var dto = new GameCardDto
-        {
-            CardId = card.Id,
-            Location = card.Location.ToString()
-        };
+        var drawnCard = mapper.ToCardDto(card);
+
+        await repository.SaveChangesAsync();
+
+        return drawnCard;
+    }
+
+    public async Task<int> GetAvailableSetCountAsync(int gameId)
+    {
+        var game = await repository.GetByIdWithDetailsAsync(gameId);
+        if (game == null)
+            throw new KeyNotFoundException("Game not found!");
         
-        await context.SaveChangesAsync();
-
-        return dto;
+        var tableCards = game.Cards
+            .Where(c => c.Location == CardLocation.Table)
+            .Select(c => c.CardId)
+            .ToList();
+        
+        return setFinder.CountMaxDisjointSets(tableCards);
     }
 
-    private bool IsValidSet(List<int> cardIds)
+    private static List<GameCard> BuildDeck(List<int> deck)
     {
-        return true;
+        return deck.Select((t, i) => new GameCard
+            {
+                CardId = t,
+                Location = i < 12
+                    ? CardLocation.Table
+                    : CardLocation.Deck
+            })
+            .ToList();
+    }
+    
+    private static void ValidateCardsExistOnTable(Game game, List<int> cardIds)
+    {
+        var valid = game.Cards
+            .Where(c => c.Location == CardLocation.Table)
+            .Select(c => c.CardId)
+            .ToHashSet();
+        
+        if (!cardIds.All(valid.Contains))
+            throw new InvalidOperationException("Some cards are not on the table!");
     }
 
-    private List<int> FindSet(List<int> cards)
+    private static void AddFoundSet(Game game, List<int> cardIds)
     {
-        // backtracking
-        return cards.Take(3).ToList();
+        game.FoundSets.Add(new FoundSet
+        {
+            Card1Id = cardIds[0],
+            Card2Id = cardIds[1],
+            Card3Id = cardIds[2],
+        });
     }
+
+    private static void MoveCardsToFoundSet(Game game, List<int> cardIds)
+    {
+        var cards = game.Cards
+            .Where(c => cardIds.Contains(c.CardId));
+
+        foreach (var card in cards)
+        {
+            card.Location = CardLocation.FoundSet;
+        }
+    }
+
+    private static void UpdateGameState(Game game)
+    {
+        var cardsOnTable = game.Cards.Count(c => c.Location == CardLocation.Table);
+        var cardsInDeck = game.Cards.Count(c => c.Location == CardLocation.Deck);
+
+        if (cardsOnTable + cardsInDeck <= 12)
+        {
+            game.IsFinished = true;
+        }
+    }
+    
+    private readonly Random _random = new();
 }

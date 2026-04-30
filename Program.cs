@@ -3,7 +3,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+using SetGameApi;
 using SetGameApi.Data;
+using SetGameApi.Interfaces;
+using SetGameApi.Mappers;
+using SetGameApi.Repositories;
 using SetGameApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,9 +47,16 @@ builder.Services.AddDbContext<SetGameDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DbConnection"),
     o => o.UseNodaTime()));
 
-builder.Services.AddScoped<IGamesService, GamesService>();
-
+builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ILoginService, LoginService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
+
+builder.Services.AddScoped<IGamesRepository, GamesRepository>();
+builder.Services.AddScoped<IGamesMapper, GamesMapper>();
+builder.Services.AddSingleton<IDeckGenerator, DeckGenerator>();
+builder.Services.AddScoped<IGamesService, GamesService>();
+builder.Services.AddScoped<ISetFinder, SetFinder>();
+    
 builder.Services.AddScoped<IProfileService, ProfileService>();
 
 builder.Services.AddCors(options =>
@@ -70,6 +81,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowLocalhost");
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

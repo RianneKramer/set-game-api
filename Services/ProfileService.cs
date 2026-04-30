@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SetGameApi.Data;
 using SetGameApi.Dtos;
+using SetGameApi.Interfaces;
 
 namespace SetGameApi.Services;
 

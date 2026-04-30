@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SetGameApi.Dtos;
-using SetGameApi.Services;
+using SetGameApi.Interfaces;
 
 namespace SetGameApi.Controllers
 {

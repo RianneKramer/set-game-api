@@ -1,6 +1,6 @@
 ﻿using SetGameApi.Dtos;
 
-namespace SetGameApi.Services;
+namespace SetGameApi.Interfaces;
 
 public interface IProfileService
 {
