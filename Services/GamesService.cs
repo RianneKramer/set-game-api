@@ -152,6 +152,8 @@ public class GamesService(
         card.Location = CardLocation.Table;
 
         var drawnCard = mapper.ToCardDto(card);
+        
+        UpdateGameState(game);
 
         await repository.SaveChangesAsync();
 
