@@ -49,14 +49,12 @@ builder.Services.AddDbContext<SetGameDbContext>(options =>
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ILoginService, LoginService>();
-builder.Services.AddScoped<ITokenService, TokenService>();
-
+builder.Services.AddSingleton<ITokenService, TokenService>();
 builder.Services.AddScoped<IGamesRepository, GamesRepository>();
-builder.Services.AddScoped<IGamesMapper, GamesMapper>();
+builder.Services.AddSingleton<IGamesMapper, GamesMapper>();
 builder.Services.AddSingleton<IDeckGenerator, DeckGenerator>();
 builder.Services.AddScoped<IGamesService, GamesService>();
 builder.Services.AddScoped<ISetFinder, SetFinder>();
-    
 builder.Services.AddScoped<IProfileService, ProfileService>();
 
 builder.Services.AddCors(options =>
