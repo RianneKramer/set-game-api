@@ -55,6 +55,7 @@ public class GamesService(
     public async Task SelectCardsAsync(int gameId, List<int> cardIds)
     {
         var game = await repository.GetByIdWithDetailsAsync(gameId);
+        UpdateGameState(game!);
         
         if (game == null) 
             throw new KeyNotFoundException("Game not found!");
@@ -215,15 +216,13 @@ public class GamesService(
         }
     }
 
-    private static void UpdateGameState(Game game)
+    private void UpdateGameState(Game game)
     {
         var cardsOnTable = game.Cards.Count(c => c.Location == CardLocation.Table);
         var cardsInDeck = game.Cards.Count(c => c.Location == CardLocation.Deck);
+        var availableSetCount = GetAvailableSetCountAsync(game.Id).Result;
 
-        if (cardsOnTable + cardsInDeck <= 12)
-        {
-            game.IsFinished = true;
-        }
+        if (cardsInDeck == 0 && cardsOnTable <= 12 && availableSetCount == 0) game.IsFinished = true;
     }
     
     private readonly Random _random = new();

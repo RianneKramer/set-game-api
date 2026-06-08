@@ -1,6 +1,4 @@
-using SetGameApi.Data;
 using SetGameApi.Interfaces;
-using SetGameApi.Repositories;
 
 namespace SetGameApi.Services;
 

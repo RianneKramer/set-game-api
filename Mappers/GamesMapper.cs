@@ -36,17 +36,17 @@ public class GamesMapper : IGamesMapper
             Location = card.Location.ToString(),
         };
     }
-
-    public List<GameCardDto> ToCardDtoList(List<GameCard> cards)
-    {
-        return cards.Select(ToCardDto).ToList();
-    }
-
+    
     public HintDto ToHintDto(List<GameCard> cards)
     {
         return new HintDto
         {
             Cards = ToCardDtoList(cards),
         };
+    }
+    
+    private List<GameCardDto> ToCardDtoList(List<GameCard> cards)
+    {
+        return cards.Select(ToCardDto).ToList();
     }
 }

@@ -1,6 +1,0 @@
-@SetGameApi_HostAddress = http://localhost:5098
-
-GET {{SetGameApi_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

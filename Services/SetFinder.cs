@@ -102,7 +102,7 @@ public class SetFinder : ISetFinder
             var set = sets[i];
 
             // check overlap
-            if (set.Any(card => usedCards.Contains(card)))
+            if (set.Any(usedCards.Contains))
                 continue;
 
             // choose

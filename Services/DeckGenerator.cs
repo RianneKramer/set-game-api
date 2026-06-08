@@ -1,5 +1,4 @@
 ﻿using SetGameApi.Interfaces;
-using SetGameApi.Models;
 
 namespace SetGameApi.Services;
 
